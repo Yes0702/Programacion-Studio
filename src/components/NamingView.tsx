@@ -218,12 +218,33 @@ export function NamingView() {
     }
   };
 
-  const finalName = (r: Row): string | undefined => {
+  const baseName = (r: Row, extra = ''): string | undefined => {
     if (!client || !r.info || !r.markW || !r.markH) return undefined;
     const ext = r.fixed ? 'mp4' : splitExt(r.file.name).ext;
-    const desc = descOf(r);
+    const desc = extra ? `${descOf(r)} ${extra}` : descOf(r);
     return buildName({ date: dateObj, clientCode: client.code, description: desc, screen: r.screen, marking: isTakeover(`${desc} ${r.screen ?? ''}`, r.markW, r.markH, tol, client.code) ? (r.markW >= r.markH ? 'HH' : 'VV') : markingText(r.markW, r.markH, client.useHHVV, 0), ext });
   };
+  // Piezas distintas que quedarían con el mismo nombre (p. ej. un menú de dos productos): se les agrega la palabra
+  // del nombre original que las diferencia ("ACHIRAS", "CHOCORRAMO"), para que no se pisen ni queden como "B".
+  const nameExtra = new Map<string, string>();
+  {
+    const groups = new Map<string, Row[]>();
+    for (const r of rows) {
+      const n = baseName(r);
+      if (n) groups.set(n, [...(groups.get(n) ?? []), r]);
+    }
+    const words = (r: Row) => new Set(norm(splitExt(r.file.name).base).split(/[^A-Z0-9]+/).filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !/^\d+X\d+/.test(w)));
+    for (const [n, g] of groups) {
+      if (g.length < 2) continue;
+      const inName = new Set(norm(n).split(/[^A-Z0-9]+/));
+      const sets = g.map(words);
+      g.forEach((r, i) => {
+        const own = [...sets[i]].filter((w) => !inName.has(w) && sets.some((o, j) => j !== i && !o.has(w)));
+        if (own.length) nameExtra.set(r.id, own.slice(0, 2).join(' '));
+      });
+    }
+  }
+  const finalName = (r: Row): string | undefined => baseName(r, nameExtra.get(r.id));
 
   /** Otros clientes a los que apunta la entrega completa (texto leído en cualquier arte o medidas de otro cliente). */
   const suspects = useMemo(

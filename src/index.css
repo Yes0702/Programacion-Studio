@@ -32,32 +32,32 @@
     --page: #090d16;
     color-scheme: dark;
   }
-  /* Modo claro: fondos claros, textos oscuros y colores con más contraste. */
+  /* Modo claro: fondos claros y textos negros (los grises claros se leían opacos). */
   html.light {
     --ink-950: 241 245 249;
     --ink-900: 255 255 255;
     --ink-800: 248 250 252;
     --ink-700: 226 232 240;
-    --slate-100: 15 23 42;
-    --slate-200: 30 41 59;
-    --slate-300: 51 65 85;
-    --slate-400: 71 85 105;
-    --slate-500: 100 116 139;
-    --slate-600: 148 163 184;
-    --white: 15 23 42;
-    --cyan-100: 21 94 117;
-    --cyan-200: 14 116 144;
-    --cyan-300: 8 145 178;
-    --sky-200: 3 105 161;
-    --sky-300: 2 132 199;
-    --emerald-200: 4 120 87;
-    --emerald-300: 4 120 87;
-    --emerald-400: 5 150 105;
-    --red-300: 185 28 28;
-    --red-400: 220 38 38;
-    --amber-100: 146 64 14;
-    --amber-200: 180 83 9;
-    --amber-300: 180 83 9;
+    --slate-100: 0 0 0;
+    --slate-200: 0 0 0;
+    --slate-300: 3 7 18;
+    --slate-400: 17 24 39;
+    --slate-500: 31 41 55;
+    --slate-600: 75 85 99;
+    --white: 0 0 0;
+    --cyan-100: 22 78 99;
+    --cyan-200: 21 94 117;
+    --cyan-300: 14 116 144;
+    --sky-200: 7 89 133;
+    --sky-300: 3 105 161;
+    --emerald-200: 6 95 70;
+    --emerald-300: 6 95 70;
+    --emerald-400: 4 120 87;
+    --red-300: 153 27 27;
+    --red-400: 185 28 28;
+    --amber-100: 120 53 15;
+    --amber-200: 146 64 14;
+    --amber-300: 146 64 14;
     --page: #eef2f7;
     color-scheme: light;
   }
