@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { expandInputs } from '../core/zipInput';
-import { Archive, ChevronDown, ChevronUp, Copy, Plus, X, FileSignature, Loader2, Trash2, Wand2, Lightbulb, Download, ScanSearch } from 'lucide-react';
+import { Archive, ChevronDown, ChevronUp, Copy, Plus, X, FileSignature, Loader2, Trash2, Wand2, Lightbulb, Download, ScanSearch, CloudUpload, FolderCog } from 'lucide-react';
+import { canSaveToFolder, chooseFolder, folderFor, forgetFolder, saveToFolder } from '../core/workdrive';
 import type { QCIssue } from '../types';
 import { autoPreset, deliveryPreset, fixBitrate } from '../core/autoPreset';
 import { techQC, verifyFixed } from '../core/techQC';
@@ -131,6 +132,18 @@ export function NamingView() {
   }, [date]);
 
   useEffect(() => setBrandHidden(false), [clientId]);
+  // Carpeta de Zoho WorkDrive (TrueSync) del cliente: se recuerda en este navegador.
+  const [wdFolder, setWdFolder] = useState<string | null>(null);
+  const [wdPct, setWdPct] = useState<number | null>(null);
+  const wdOk = canSaveToFolder();
+  useEffect(() => {
+    let live = true;
+    setWdFolder(null);
+    if (client && wdOk) void folderFor(client.code).then((h) => live && setWdFolder(h?.name ?? null));
+    return () => {
+      live = false;
+    };
+  }, [client?.code, wdOk]);
 
   // Re-sugerir pantallas cuando cambia el cliente.
   useEffect(() => {
@@ -296,33 +309,39 @@ export function NamingView() {
     }
   };
 
+  /** Prepara todas las piezas listas (renombradas, revisadas y corregidas). */
+  const collect = async () => {
+    const names = new Set<string>();
+    const files: { name: string; blob: Blob }[] = [];
+    const entries: ValidationEntry[] = [];
+    for (const r of ready) {
+      let n = finalName(r)!;
+      while (names.has(n)) n = n.replace(/(\.[^.]+)$/, ' B$1');
+      names.add(n);
+      const out = await prepare(r, n);
+      // Sueltos en el ZIP: al descomprimir queda una sola carpeta (la del nombre del ZIP) con los artes.
+      files.push({ name: n, blob: out.blob });
+      const issues = rowIssues(r);
+      entries.push({
+        original: r.file.name,
+        final: n,
+        status: STATUS_LABEL[statusFromIssues(issues)],
+        marked: { width: r.markW!, height: r.markH! },
+        realW: r.info!.width,
+        realH: r.info!.height,
+        fps: r.info!.kind === 'video' ? (r.fixed?.fps ?? r.info!.fps) : undefined,
+        out,
+        problems: issues.filter((i) => i.severity !== 'info').map((i) => `${i.title}: ${i.detail}`),
+      });
+    }
+    return files;
+  };
+
   const downloadZip = async () => {
     if (!client || !ready.length) return;
     setZipPct(0);
     try {
-      const names = new Set<string>();
-      const files: { name: string; blob: Blob }[] = [];
-      const entries: ValidationEntry[] = [];
-      for (const r of ready) {
-        let n = finalName(r)!;
-        while (names.has(n)) n = n.replace(/(\.[^.]+)$/, ' B$1');
-        names.add(n);
-        const out = await prepare(r, n);
-        // Sueltos en el ZIP: al descomprimir queda una sola carpeta (la del nombre del ZIP) con los artes.
-        files.push({ name: n, blob: out.blob });
-        const issues = rowIssues(r);
-        entries.push({
-          original: r.file.name,
-          final: n,
-          status: STATUS_LABEL[statusFromIssues(issues)],
-          marked: { width: r.markW!, height: r.markH! },
-          realW: r.info!.width,
-          realH: r.info!.height,
-          fps: r.info!.kind === 'video' ? (r.fixed?.fps ?? r.info!.fps) : undefined,
-          out,
-          problems: issues.filter((i) => i.severity !== 'info').map((i) => `${i.title}: ${i.detail}`),
-        });
-      }
+      const files = await collect();
       const zip = await buildZip(files, setZipPct);
       downloadBlob(zip, `${folderName}.zip`);
       registerLearning();
@@ -331,6 +350,32 @@ export function NamingView() {
       toast(`No se pudo crear el ZIP: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
       setZipPct(null);
+    }
+  };
+
+  /** Guarda las piezas en la carpeta de WorkDrive del cliente (TrueSync las sube). La primera vez pide la carpeta. */
+  const sendToWorkDrive = async (change = false) => {
+    if (!client) return;
+    if (change) await forgetFolder(client.code);
+    let h = change ? undefined : await folderFor(client.code);
+    if (!h) {
+      toast(`Elige la carpeta de ${client.code} en Zoho WorkDrive (la de TrueSync en tu equipo). Se recuerda para la próxima.`, 'info');
+      h = await chooseFolder(client.code);
+      if (!h) return;
+      setWdFolder(h.name);
+      if (change || !ready.length) return toast(`Carpeta de WorkDrive de ${client.code}: ${h.name}.`, 'ok');
+    }
+    if (!ready.length) return;
+    setWdPct(0);
+    try {
+      const files = await collect();
+      const n = await saveToFolder(h, folderName, files, setWdPct);
+      registerLearning();
+      toast(`${n} pieza(s) guardadas en WorkDrive › ${h.name} › ${folderName}. TrueSync las sube solo.${blocking ? ' Ojo: hay piezas con errores críticos.' : ''}`, blocking ? 'warn' : 'ok');
+    } catch (err) {
+      toast(`No se pudo guardar en WorkDrive: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      setWdPct(null);
     }
   };
 
@@ -477,13 +522,42 @@ export function NamingView() {
                   {fixingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />} {fixingAll ? 'Corrigiendo…' : `Corregir todo (${toFix.length})`}
                 </button>
               )}
-              <button type="button" className="btn-primary !py-1.5 text-xs" disabled={!ready.length || zipPct !== null || rows.some((r) => r.analyzing || r.fixing)} onClick={() => void downloadZip()} title="Descarga todas las piezas renombradas, revisadas y corregidas">
+              <button type="button" className={`${wdOk && client ? 'btn-ghost' : 'btn-primary'} !py-1.5 text-xs`} disabled={!ready.length || zipPct !== null || rows.some((r) => r.analyzing || r.fixing)} onClick={() => void downloadZip()} title="Descarga todas las piezas renombradas, revisadas y corregidas">
                 <Archive className="h-3.5 w-3.5" /> Descargar ZIP
               </button>
+              {wdOk && client && (
+                <span className="inline-flex">
+                  <button
+                    type="button"
+                    className="btn-primary !rounded-r-none !py-1.5 text-xs"
+                    disabled={!ready.length || wdPct !== null || zipPct !== null || rows.some((r) => r.analyzing || r.fixing)}
+                    onClick={() => void sendToWorkDrive()}
+                    title={wdFolder ? `Guarda las piezas listas en WorkDrive › ${wdFolder} › ${folderName}` : 'La primera vez eliges la carpeta del cliente en Zoho WorkDrive (TrueSync)'}
+                  >
+                    {wdPct !== null ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CloudUpload className="h-3.5 w-3.5" />} Enviar a WorkDrive
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost !rounded-l-none !border-l-0 !px-2 !py-1.5 text-xs"
+                    disabled={wdPct !== null}
+                    onClick={() => void sendToWorkDrive(true)}
+                    title={wdFolder ? `Carpeta de ${client.code}: ${wdFolder}. Clic para cambiarla.` : `Elegir la carpeta de ${client.code} en WorkDrive`}
+                    aria-label="Cambiar carpeta de WorkDrive"
+                  >
+                    <FolderCog className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              )}
             </div>
           }
         >
           {zipPct !== null && <ProgressBar value={zipPct / 100} label={`Empaquetando… ${zipPct.toFixed(0)}%`} />}
+          {wdPct !== null && <ProgressBar value={wdPct / 100} label={`Guardando en WorkDrive… ${wdPct.toFixed(0)}%`} />}
+          {wdOk && client && wdFolder && ready.length > 0 && wdPct === null && (
+            <p className="mb-2 text-right text-[11px] text-slate-400">
+              WorkDrive de {client.code}: <span className="font-mono text-slate-300">{wdFolder} › {folderName}</span>
+            </p>
+          )}
           {client && suspects.length > 0 && brandHidden && (
             <button type="button" className="mb-3 flex w-full items-center justify-between rounded-xl border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-left text-xs text-amber-200" onClick={() => setBrandHidden(false)}>
               <span>⚠ Alerta de otro cliente oculta ({suspects.map((s) => s.client.code).slice(0, 3).join(', ')})</span>
