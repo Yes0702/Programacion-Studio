@@ -498,7 +498,7 @@ export function NamingView() {
             {client && (
               <div className="rounded-xl border border-accent/20 bg-accent/5 p-3">
                 <p className="label !mb-1">Vista previa del nombre</p>
-                <p className="break-all font-mono text-[12px] text-cyan-200">
+                <p className="break-all font-mono text-[13px] font-semibold text-cyan-200">
                   {buildName({
                     date: dateObj,
                     clientCode: client.code,
@@ -665,7 +665,7 @@ export function NamingView() {
                             </select>
                           )}
                         </p>
-                        <p className="font-mono text-[11px] text-slate-300">
+                        <p className="font-mono text-xs text-slate-300">
                           {r.loading ? (
                             <span className="inline-flex items-center gap-1">
                               <Loader2 className="h-3 w-3 animate-spin" /> leyendo medidas…
@@ -680,7 +680,7 @@ export function NamingView() {
                             </>
                           )}
                         </p>
-                        {name && <p className="mt-1 break-all font-mono text-[12px] text-cyan-200">{name}</p>}
+                        {name && <p className="mt-1 break-all font-mono text-[13px] font-semibold text-cyan-200">{name}</p>}
                       </div>
                       <button type="button" className="self-start p-1 text-slate-500 hover:text-red-300" onClick={() => setRows((p) => p.filter((x) => x.id !== r.id))} title="Quitar">
                         <Trash2 className="h-3.5 w-3.5" />
@@ -738,26 +738,26 @@ export function NamingView() {
                       </div>
                     )}
                     {r.info && barsOf(r) && <BarsAsk bars={barsOf(r)!} width={r.info.width} height={r.info.height} choice={r.barsChoice} busy={!!r.fixing} onChoose={(c) => chooseBars(r, c)} />}
-                    {r.techError && <p className="mt-1 text-[11px] text-red-300">No se pudo revisar la calidad: {r.techError}</p>}
-                    {r.techPending && <p className="mt-1 text-[11px] text-amber-300">Video pesado para el celular: toca “Analizar” o revísalo en un PC.</p>}
+                    {r.techError && <p className="mt-1 text-[13px] font-medium text-red-300">No se pudo revisar la calidad: {r.techError}</p>}
+                    {r.techPending && <p className="mt-1 text-[13px] font-medium text-amber-300">Video pesado para el celular: toca “Analizar” o revísalo en un PC.</p>}
                     {r.tech && !r.analyzing && (
-                      <p className={`mt-1 text-[10px] ${r.tech.some((i) => i.severity !== 'info') ? 'text-amber-300' : 'text-emerald-300'}`}>
+                      <p className={`mt-1 text-xs font-medium ${r.tech.some((i) => i.severity !== 'info') ? 'text-amber-300' : 'text-emerald-300'}`}>
                         {r.tech.some((i) => i.severity !== 'info') ? 'Calidad revisada: hay observaciones (abajo).' : `✔ Calidad revisada${r.fixed ? ' (versión corregida)' : ''}: sin problemas técnicos.`}
                       </p>
                     )}
                     {r.ocr !== undefined && !r.analyzing && brandCheck(r.ocr, client, clients).own && (
-                      <p className="mt-0.5 text-[10px] text-emerald-300">✔ Marca: en el arte se lee «{brandCheck(r.ocr, client, clients).own}».</p>
+                      <p className="mt-0.5 text-xs font-medium text-emerald-300">✔ Marca: en el arte se lee «{brandCheck(r.ocr, client, clients).own}».</p>
                     )}
-                    {r.ocrError && !r.analyzing && <p className="mt-0.5 text-[10px] text-slate-500">No se pudo leer el texto del arte: {r.ocrError}</p>}
+                    {r.ocrError && !r.analyzing && <p className="mt-0.5 text-xs text-slate-500">No se pudo leer el texto del arte: {r.ocrError}</p>}
                     {r.out && (
-                      <p className={`mt-2 rounded-lg border px-2 py-1 font-mono text-[11px] ${r.out.exact ? 'border-ok/30 bg-ok/10 text-emerald-300' : 'border-warn/30 bg-warn/10 text-amber-200'}`}>
+                      <p className={`mt-2 rounded-lg border px-2 py-1 font-mono text-xs font-medium ${r.out.exact ? 'border-ok/30 bg-ok/10 text-emerald-300' : 'border-warn/30 bg-warn/10 text-amber-200'}`}>
                         {r.out.exact ? '✔' : '✘'} Descargada en {r.out.outW}×{r.out.outH} · {r.out.note}
                       </p>
                     )}
                     {issues.length > 0 && (
                       <ul className="mt-2 space-y-0.5">
                         {issues.map((i) => (
-                          <li key={i.id} className={`text-[11px] ${i.severity === 'critical' ? 'text-red-300' : i.severity === 'warning' ? 'text-amber-300' : 'text-slate-400'}`}>
+                          <li key={i.id} className={`text-[13px] leading-snug ${i.severity === 'critical' ? 'text-red-300' : i.severity === 'warning' ? 'text-amber-300' : 'text-slate-400'}`}>
                             • <strong>{i.title}:</strong> {i.detail}
                           </li>
                         ))}
