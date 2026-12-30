@@ -28,7 +28,7 @@ import { Card, Empty, Field, ProgressBar, StatusIcon, Toggle } from './ui';
 import { prepareOutput, type OutputResult, type ValidationEntry } from '../core/deliveryExport';
 import { STATUS_LABEL } from '../core/report';
 import { statusFromIssues } from '../core/qcRules';
-import { formatSummary, pubMeasures, pubScreens, reachOf } from '../core/publicity';
+import { formatSummary, pubMeasures, pubScreens, reachOf, usePubCustom, withCustom } from '../core/publicity';
 
 interface Row {
   id: string;
@@ -133,7 +133,8 @@ export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicida
 
   // Publicidad: pantallas de publicidad y un "cliente" armado con el anunciante y sus medidas.
   const [advertiser, setAdvertiser] = useState('');
-  const pub = useMemo(() => (isPub ? pubScreens(siteRows) : []), [isPub, siteRows]);
+  const pubCustom = usePubCustom();
+  const pub = useMemo(() => (isPub ? withCustom(pubScreens(siteRows), pubCustom) : []), [isPub, siteRows, pubCustom]);
   const pubClient = useMemo<Client | undefined>(() => {
     if (!isPub) return undefined;
     const code = advertiser.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9&%. -]+/g, ' ').replace(/\s+/g, ' ').trim() || 'PUBLICIDAD';
@@ -174,7 +175,7 @@ export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicida
       }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientId, tol, isPub ? pub.length : 0]);
+  }, [clientId, tol, isPub ? pub.length : 0, isPub ? pubCustom : 0]);
 
   const patch = (id: string, p: Partial<Row>) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...p, out: 'out' in p ? p.out : undefined } : r)));
 

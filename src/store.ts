@@ -21,14 +21,14 @@ import { blackBars, blackBarsIssues, lumaMap } from './core/takeoverCheck';
 import { extractFrame } from './core/convert';
 import type { NetReport } from './core/networkStatus';
 
-export type Tab = 'naming' | 'publicidad' | 'validate' | 'convert' | 'images' | 'clients' | 'network' | 'routes';
+export type Tab = 'naming' | 'publicidad' | 'pubmeasures' | 'validate' | 'convert' | 'images' | 'clients' | 'network' | 'routes';
 export type Role = 'ejecutivo' | 'programador' | 'operaciones' | 'publicidad';
 
 export const ROLE_TABS: Record<Role, Tab[]> = {
   ejecutivo: ['naming', 'clients', 'network'],
   programador: ['validate', 'convert', 'images', 'clients', 'network'],
   operaciones: ['network', 'routes'],
-  publicidad: ['publicidad', 'convert', 'images', 'network'],
+  publicidad: ['publicidad', 'network', 'pubmeasures'],
 };
 
 export interface Toast {

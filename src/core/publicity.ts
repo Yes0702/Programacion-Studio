@@ -4,6 +4,7 @@
  * salir en estas pantallas. Aquí se sabe a cuáles llega un arte según su medida.
  * Las pantallas vienen de la base de pantallas de la empresa (datos/pantallas.json); sin ella, la lista queda vacía.
  */
+import { useSyncExternalStore } from 'react';
 import { DATA } from './companyData';
 import { withinTolerance, type ClientFormat } from './naming';
 
@@ -73,6 +74,8 @@ export interface PubScreen {
   site: string;
   width: number;
   height: number;
+  /** Agregada a mano en Medidas de publicidad. */
+  added?: boolean;
 }
 
 /** Fila de la base de pantallas: [cliente, nombre, ancho, alto, país, ciudad, id, origen, sitio, …]. */
@@ -133,4 +136,59 @@ export function formatSummary(screens: PubScreen[]): { format: PubFormat; total:
     }
     return { format, total: own.length, top: [...m].sort((a, b) => b[1] - a[1]) };
   }).filter((x) => x.total > 0);
+}
+
+// ---------- Medidas agregadas a mano (pantallas nuevas o que cambiaron) ----------
+
+export interface PubExtra {
+  id: string;
+  format: string;
+  width: number;
+  height: number;
+  /** Sitio o pantalla (opcional). */
+  site: string;
+  city: string;
+  /** Cuántas pantallas de esa medida. */
+  count: number;
+  note: string;
+}
+export interface PubCustom {
+  extras: PubExtra[];
+  /** Medidas de Broadsign que ya no se usan ("formato|ancho x alto"). */
+  hidden: string[];
+}
+
+const PUB_KEY = 'bqc.pub.custom.v1';
+let custom: PubCustom = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(PUB_KEY) ?? '') as PubCustom;
+    return { extras: Array.isArray(v.extras) ? v.extras : [], hidden: Array.isArray(v.hidden) ? v.hidden : [] };
+  } catch {
+    return { extras: [], hidden: [] };
+  }
+})();
+const subs = new Set<() => void>();
+export function setPubCustom(next: PubCustom): void {
+  custom = next;
+  localStorage.setItem(PUB_KEY, JSON.stringify(next));
+  subs.forEach((f) => f());
+}
+export const getPubCustom = () => custom;
+export function usePubCustom(): PubCustom {
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+    () => custom,
+  );
+}
+export const hiddenKey = (format: string, w: number, h: number) => `${format}|${w}x${h}`;
+
+/** Pantallas de Broadsign sin las medidas ocultas, más las agregadas a mano. */
+export function withCustom(screens: PubScreen[], c: PubCustom): PubScreen[] {
+  const hidden = new Set(c.hidden);
+  const out = screens.filter((s) => !hidden.has(hiddenKey(s.format, s.width, s.height)));
+  for (const e of c.extras) for (let i = 0; i < Math.max(1, e.count); i++) out.push({ format: e.format, city: e.city || 'Sin ciudad', site: e.site, width: e.width, height: e.height, added: true });
+  return out;
 }

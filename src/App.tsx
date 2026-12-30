@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Activity, Building2, FileCheck2, Images, Megaphone, Route, Tags, Wand2 } from 'lucide-react';
+import { Activity, Building2, FileCheck2, Images, Megaphone, Route, Ruler, Tags, Wand2 } from 'lucide-react';
+import { PubMeasuresView } from './components/PubMeasuresView';
 import { ROLE_TABS, setTab, useStore, type Tab } from './store';
 import { NamingView } from './components/NamingView';
 import { ValidateView } from './components/ValidateView';
@@ -19,6 +20,7 @@ const TABS: { id: Tab; label: string; short: string; icon: ReactNode }[] = [
   { id: 'images', label: 'Imágenes en lote', short: 'Imágenes', icon: <Images className="h-5 w-5" /> },
   { id: 'clients', label: 'Clientes y pantallas', short: 'Clientes', icon: <Building2 className="h-5 w-5" /> },
   { id: 'network', label: 'Estado de la red', short: 'Red', icon: <Activity className="h-5 w-5" /> },
+  { id: 'pubmeasures', label: 'Medidas de publicidad', short: 'Medidas', icon: <Ruler className="h-5 w-5" /> },
   { id: 'routes', label: 'Rutas de técnicos', short: 'Rutas', icon: <Route className="h-5 w-5" /> },
 ];
 
@@ -73,6 +75,9 @@ export default function App() {
         </div>
         <div hidden={tab !== 'network'}>
           <NetworkView />
+        </div>
+        <div hidden={tab !== 'pubmeasures'}>
+          <PubMeasuresView />
         </div>
         <div hidden={tab !== 'routes'}>
           <RoutesView />
