@@ -4,6 +4,7 @@ import type { QCIssue, QCStatus } from '../types';
 import { checkDelivery, guessClient, parseFolder, type DeliveryCheck } from '../core/deliveryRules';
 import { readMediaInfo, type MediaInfo } from '../core/mediaInfo';
 import { convertVideo, stripAudio } from '../core/convert';
+import { releaseVideoMemory } from '../core/ffmpegEngine';
 import { autoPreset, fixBitrate } from '../core/autoPreset';
 import { techQC, verifyFixed } from '../core/techQC';
 import { friendlyReadError } from '../core/fileSnapshot';
@@ -312,8 +313,12 @@ export function ValidateView() {
     const list = [...toFix];
     setBatch(list.map((x) => x.id));
     try {
-      for (const r of list) await fixVideo(r);
+      for (const r of list) {
+        await fixVideo(r);
+        releaseVideoMemory();
+      }
     } finally {
+      releaseVideoMemory();
       setFixingAll(false);
       setBatch(null);
     }

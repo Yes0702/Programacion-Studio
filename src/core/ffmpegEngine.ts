@@ -243,3 +243,12 @@ export function isWasmCrash(err: unknown): boolean {
 }
 
 export const engine = new FFmpegEngine();
+
+/**
+ * Libera la memoria del motor clásico entre videos: la memoria de WebAssembly crece con cada video grande
+ * (takeovers de 3412×1920 o más) y nunca se devuelve al equipo mientras el motor siga cargado.
+ * Al cerrarlo se devuelve toda; el siguiente video lo vuelve a cargar (un par de segundos).
+ */
+export function releaseVideoMemory(): void {
+  if (engine.loaded && !engine.busy) engine.terminate();
+}

@@ -83,6 +83,7 @@ export function Header() {
               { value: 'ejecutivo', label: 'Ejecutivos de cuenta' },
               { value: 'programador', label: 'Programadores' },
               { value: 'operaciones', label: 'Operaciones' },
+              { value: 'publicidad', label: 'Publicidad' },
             ]}
           />
         </div>
@@ -118,6 +119,7 @@ export function Header() {
             { value: 'ejecutivo', label: 'Ejecutivos' },
             { value: 'programador', label: 'Programadores' },
             { value: 'operaciones', label: 'Operaciones' },
+            { value: 'publicidad', label: 'Publicidad' },
           ]}
         />
       </div>

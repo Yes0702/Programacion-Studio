@@ -21,13 +21,14 @@ import { blackBars, blackBarsIssues, lumaMap } from './core/takeoverCheck';
 import { extractFrame } from './core/convert';
 import type { NetReport } from './core/networkStatus';
 
-export type Tab = 'naming' | 'validate' | 'convert' | 'images' | 'clients' | 'network' | 'routes';
-export type Role = 'ejecutivo' | 'programador' | 'operaciones';
+export type Tab = 'naming' | 'publicidad' | 'validate' | 'convert' | 'images' | 'clients' | 'network' | 'routes';
+export type Role = 'ejecutivo' | 'programador' | 'operaciones' | 'publicidad';
 
 export const ROLE_TABS: Record<Role, Tab[]> = {
   ejecutivo: ['naming', 'clients', 'network'],
   programador: ['validate', 'convert', 'images', 'clients', 'network'],
   operaciones: ['network', 'routes'],
+  publicidad: ['publicidad', 'convert', 'images', 'network'],
 };
 
 export interface Toast {
@@ -79,7 +80,7 @@ const ROLE_KEY = 'bqc.role.v1';
 const MANUAL_KEY = 'bqc.convman.v1';
 const MODE_KEY = 'bqc.convmode.v1';
 const savedRole = localStorage.getItem(ROLE_KEY);
-const initialRole: Role = savedRole === 'programador' || savedRole === 'operaciones' ? savedRole : 'ejecutivo';
+const initialRole: Role = savedRole === 'programador' || savedRole === 'operaciones' || savedRole === 'publicidad' ? savedRole : 'ejecutivo';
 const ACTIVE_KEY = 'bqc.activePreset.v1';
 
 function initialReport(): ReportOptions {

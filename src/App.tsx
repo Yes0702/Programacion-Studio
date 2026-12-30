@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, Building2, FileCheck2, Images, Route, Tags, Wand2 } from 'lucide-react';
+import { Activity, Building2, FileCheck2, Images, Megaphone, Route, Tags, Wand2 } from 'lucide-react';
 import { ROLE_TABS, setTab, useStore, type Tab } from './store';
 import { NamingView } from './components/NamingView';
 import { ValidateView } from './components/ValidateView';
@@ -13,6 +13,7 @@ import { RoutesView } from './components/RoutesView';
 
 const TABS: { id: Tab; label: string; short: string; icon: ReactNode }[] = [
   { id: 'naming', label: 'Preparar y nombrar', short: 'Nombrar', icon: <Tags className="h-5 w-5" /> },
+  { id: 'publicidad', label: 'Preparar publicidad', short: 'Publicidad', icon: <Megaphone className="h-5 w-5" /> },
   { id: 'validate', label: 'Validar entregas', short: 'Validar', icon: <FileCheck2 className="h-5 w-5" /> },
   { id: 'convert', label: 'Convertir video', short: 'Convertir', icon: <Wand2 className="h-5 w-5" /> },
   { id: 'images', label: 'Imágenes en lote', short: 'Imágenes', icon: <Images className="h-5 w-5" /> },
@@ -54,6 +55,9 @@ export default function App() {
         {/* Las vistas se mantienen montadas para no perder estado (lote de imágenes, reproductor). */}
         <div hidden={tab !== 'naming'}>
           <NamingView />
+        </div>
+        <div hidden={tab !== 'publicidad'}>
+          <NamingView mode="publicidad" />
         </div>
         <div hidden={tab !== 'validate'}>
           <ValidateView />

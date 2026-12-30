@@ -18,6 +18,7 @@ import { isTakeover, buildName, cleanDesc, dateCode, findScreenInText, formatDat
 import { readMediaInfo, type MediaInfo } from '../core/mediaInfo';
 import { checkDelivery } from '../core/deliveryRules';
 import { convertVideo, stripAudio } from '../core/convert';
+import { releaseVideoMemory } from '../core/ffmpegEngine';
 import { buildZip } from '../core/imageBatch';
 import { downloadBlob, formatBytes, uid } from '../core/format';
 import { learnFromDelivery, toast, useStore } from '../store';
@@ -27,6 +28,7 @@ import { Card, Empty, Field, ProgressBar, StatusIcon, Toggle } from './ui';
 import { prepareOutput, type OutputResult, type ValidationEntry } from '../core/deliveryExport';
 import { STATUS_LABEL } from '../core/report';
 import { statusFromIssues } from '../core/qcRules';
+import { formatSummary, pubMeasures, pubScreens, reachOf } from '../core/publicity';
 
 interface Row {
   id: string;
@@ -76,8 +78,13 @@ function suggest(client: Client | undefined, allFormats: Client['formats'], file
   return { screen: byName?.name ?? '', w: info.width, h: info.height };
 }
 
-export function NamingView() {
-  const clients = useStore((s) => s.clients);
+/**
+ * Preparar y nombrar. En modo "publicidad" no hay clientes: el anunciante se escribe libre, las medidas que valen
+ * son las de las pantallas de publicidad y cada arte dice a qué pantallas llega.
+ */
+export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicidad' }) {
+  const isPub = mode === 'publicidad';
+  const storeClients = useStore((s) => s.clients);
   const tol = useStore((s) => s.tolerancePx);
   const [clientId, setClientId] = useState<string>();
   const [date, setDate] = useState(toInputDate(new Date()));
@@ -108,13 +115,13 @@ export function NamingView() {
   };
   const descOf = (r: Row) => (multi ? refs[refOf(r)] : campaign) ?? '';
   const [rows, setRows] = useState<Row[]>([]);
+  const siteRows = useSiteRows();
   const [zipPct, setZipPct] = useState<number | null>(null);
   const [adjust, setAdjust] = useState(true);
   /** Por defecto los videos salen sin audio: casi ninguna pantalla tiene sonido. */
   const [withAudio, setWithAudio] = useState(false);
   const audioRef = useRef(withAudio);
   audioRef.current = withAudio;
-  const siteRows = useSiteRows();
   /** Fotogramas con que salen los videos corregidos (29.97 por defecto). */
   const [fpsChoice, setFpsChoice] = useState('auto');
   /** Alerta de otro cliente oculta (se vuelve a mostrar al cambiar de cliente). */
@@ -124,7 +131,16 @@ export function NamingView() {
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const ocrQueue = useRef<Promise<unknown>>(Promise.resolve());
 
-  const client = clients.find((c) => c.id === clientId);
+  // Publicidad: pantallas de publicidad y un "cliente" armado con el anunciante y sus medidas.
+  const [advertiser, setAdvertiser] = useState('');
+  const pub = useMemo(() => (isPub ? pubScreens(siteRows) : []), [isPub, siteRows]);
+  const pubClient = useMemo<Client | undefined>(() => {
+    if (!isPub) return undefined;
+    const code = advertiser.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9&%. -]+/g, ' ').replace(/\s+/g, ' ').trim() || 'PUBLICIDAD';
+    return { id: '__publicidad', name: code, code, durations: [], useHHVV: true, formats: pubMeasures(pub), campaigns: [], notes: '', uses: 0, updatedAt: '' };
+  }, [isPub, advertiser, pub]);
+  const clients = isPub && pubClient ? [pubClient] : storeClients;
+  const client = isPub ? pubClient : clients.find((c) => c.id === clientId);
   const allFormats = useMemo(() => clients.flatMap((c) => c.formats), [clients]);
   const dateObj = useMemo(() => {
     const [y, m, d] = date.split('-').map(Number);
@@ -155,7 +171,7 @@ export function NamingView() {
       }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientId, tol]);
+  }, [clientId, tol, isPub ? pub.length : 0]);
 
   const patch = (id: string, p: Partial<Row>) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...p, out: 'out' in p ? p.out : undefined } : r)));
 
@@ -256,7 +272,9 @@ export function NamingView() {
     const name = finalName(r);
     if (!name || !r.info) return [];
     const info = r.fixed ? { ...r.info, fps: r.fixed.fps, width: r.fixed.width, height: r.fixed.height } : r.info;
-    const res = checkDelivery(name, info, clients, tol).issues.filter((i) => i.title !== 'Nombre sugerido' && i.title !== 'Fecha de la pieza' && !/^Debe ir a [\d.]+ fps/.test(i.title));
+    const res = checkDelivery(name, info, clients, tol).issues.filter((i) => i.title !== 'Nombre sugerido' && i.title !== 'Fecha de la pieza' && !/^Debe ir a [\d.]+ fps/.test(i.title) && !(isPub && i.title.startsWith('Medida no registrada')));
+    if (isPub && pub.length && r.markW && r.markH && !reachOf(pub, r.markW, r.markH, tol).length)
+      res.unshift({ id: `np-${r.id}`, severity: 'critical', category: 'nomenclatura', title: 'No llega a ninguna pantalla', detail: `Ninguna pantalla de publicidad mide ${r.markW}×${r.markH}. Revisa la medida con el anunciante (las de publicidad: HH en torres, supermercados y gimnasios; VV en centros comerciales; gran formato, cada LED con la suya).` });
     // Sin descripción el nombre queda incompleto: basta con un solo aviso.
     if (!descOf(r).trim()) res.splice(0, res.length, ...res.filter((i) => i.title !== 'Nombre fuera de la nomenclatura'));
     if (!descOf(r).trim()) res.unshift({ id: `nc-${r.id}`, severity: 'critical', category: 'nomenclatura', title: 'Falta la descripción', detail: 'Escribe la descripción de la campaña o pieza.' });
@@ -271,7 +289,7 @@ export function NamingView() {
       });
     }
     if (r.info.error) res.push({ id: `er-${r.id}`, severity: 'warning', category: 'tecnico', title: 'Lectura parcial', detail: r.info.error });
-    if (!brandHidden) res.push(...deliveryBrandIssues(r.id, suspects, client));
+    if (!brandHidden && !isPub) res.push(...deliveryBrandIssues(r.id, suspects, client));
     if (!r.barsChoice) res.push(...blackBarsIssues(r.id, `${name} ${r.screen} ${r.file.name} ${takeoverHint(client, siteRows, r.info.width, r.info.height, tol)}`, r.info.width, r.info.height, r.lum, r.info.kind));
     res.push(...takeoverIssues(r.id, `${name} ${r.screen} ${r.file.name} ${takeoverHint(client, siteRows, r.info.width, r.info.height, tol)}`, r.info.width, r.info.height, r.lum));
     // Revisión técnica: solo lo que no es informativo.
@@ -289,7 +307,7 @@ export function NamingView() {
   const blocking = rows.some((r) => rowIssues(r).some((i) => i.severity === 'critical'));
 
   const registerLearning = () => {
-    if (!client) return;
+    if (!client || isPub) return;
     learnFromDelivery(
       client.code,
       campaign,
@@ -366,7 +384,7 @@ export function NamingView() {
       const zip = await buildZip(files, setZipPct);
       downloadBlob(zip, `${folderName}.zip`);
       registerLearning();
-      toast(blocking ? 'ZIP descargado, pero hay piezas con errores críticos: revísalas antes de enviar.' : 'ZIP listo, solo con las piezas. Lo aprendido de este cliente quedó guardado.', blocking ? 'warn' : 'ok');
+      toast(blocking ? 'ZIP descargado, pero hay piezas con errores críticos: revísalas antes de enviar.' : isPub ? 'ZIP listo, solo con las piezas.' : 'ZIP listo, solo con las piezas. Lo aprendido de este cliente quedó guardado.', blocking ? 'warn' : 'ok');
     } catch (err) {
       toast(`No se pudo crear el ZIP: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
@@ -443,8 +461,12 @@ export function NamingView() {
   const fixAll = async () => {
     setFixingAll(true);
     try {
-      for (const r of toFix) await fixVideo(r);
+      for (const r of toFix) {
+        await fixVideo(r);
+        releaseVideoMemory();
+      }
     } finally {
+      releaseVideoMemory();
       setFixingAll(false);
     }
   };
@@ -456,9 +478,15 @@ export function NamingView() {
       <div className="space-y-4">
         <Card className="relative z-20" title="Datos de la entrega" icon={<FileSignature className="h-4 w-4 text-accent" />}>
           <div className="space-y-4">
-            <Field label="Cliente">
-              <ClientPicker value={clientId} onChange={setClientId} />
-            </Field>
+            {isPub ? (
+              <Field label="Anunciante" hint="Opcional: va en el nombre del archivo. Sin anunciante queda PUBLICIDAD.">
+                <input className="input uppercase" placeholder="Ej.: MARCA" value={advertiser} onChange={(e) => setAdvertiser(e.target.value)} aria-label="Anunciante" />
+              </Field>
+            ) : (
+              <Field label="Cliente">
+                <ClientPicker value={clientId} onChange={setClientId} />
+              </Field>
+            )}
             <Field label={`Fecha · ${dateCode(dateObj)} (${formatDateEs(dateObj)})`} hint="Se arma sola: AA año, MM mes, DD día.">
               <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
             </Field>
@@ -481,7 +509,28 @@ export function NamingView() {
                 {multi && <p className="text-[11px] text-slate-400">En cada arte elige su referencia. Si el nombre del archivo ya la trae, se elige sola.</p>}
               </div>
             </Field>
-            {client && (
+            {isPub && (
+              <div className="rounded-xl border border-white/5 bg-ink-950/40 p-3 text-xs text-slate-400">
+                <p className="mb-1.5 flex items-center gap-1.5 font-semibold text-slate-300">
+                  <Lightbulb className="h-3.5 w-3.5 text-warn" /> Medidas de las pantallas de publicidad
+                </p>
+                {siteRows === null ? (
+                  <p>Cargando pantallas…</p>
+                ) : !pub.length ? (
+                  <p>No está la base de pantallas de publicidad en este equipo: se revisa el arte, pero no se puede decir a qué pantallas llega.</p>
+                ) : (
+                  <ul className="space-y-0.5">
+                    {formatSummary(pub).map((x) => (
+                      <li key={x.format.code}>
+                        <strong className="text-slate-200">{x.format.code}</strong> {x.format.name} ({x.total}):{' '}
+                        {x.top[0][1] / x.total < 0.5 ? `${x.top.length} medidas distintas (cada LED la suya)` : x.top.slice(0, 3).map(([m, n]) => `${m} ${n}`).join(', ') + (x.top.length > 3 ? ` y ${x.top.length - 3} más` : '')}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            {client && !isPub && (
               <div className="rounded-xl border border-white/5 bg-ink-950/40 p-3 text-[11px] text-slate-400">
                 <p className="mb-1 flex items-center gap-1.5 font-semibold text-slate-300">
                   <Lightbulb className="h-3.5 w-3.5 text-warn" /> Lo que sé de {client.code}
@@ -504,7 +553,7 @@ export function NamingView() {
                     clientCode: client.code,
                     description: campaign || 'DESCRIPCIÓN',
                     screen: namedFormats(client.formats).length ? 'PANTALLA' : undefined,
-                    marking: client.formats[0] ? markingText(client.formats[0].width, client.formats[0].height, client.useHHVV, 0) : '1920x1080',
+                    marking: isPub ? 'HH' : client.formats[0] ? markingText(client.formats[0].width, client.formats[0].height, client.useHHVV, 0) : '1920x1080',
                     ext: 'jpg',
                   })}
                 </p>
@@ -515,7 +564,7 @@ export function NamingView() {
       </div>
 
       <div className="min-w-0 space-y-4">
-        <DropZone onFiles={(f) => void addFiles(f)} accept="image/*,video/*,.mov,.mkv,.zip,application/zip,application/x-zip-compressed" title="Arrastra las piezas que vas a enviar" subtitle="Se leen las medidas reales y los fps; se propone pantalla y nombre." compact={rows.length > 0} />
+        <DropZone onFiles={(f) => void addFiles(f)} accept="image/*,video/*,.mov,.mkv,.zip,application/zip,application/x-zip-compressed" title={isPub ? "Arrastra los artes de publicidad" : "Arrastra las piezas que vas a enviar"} subtitle={isPub ? "Se leen las medidas reales y los fps, se marca la medida y se dice a qué pantallas llega." : "Se leen las medidas reales y los fps; se propone pantalla y nombre."} compact={rows.length > 0} />
         <Card
           title={`Piezas (${rows.length})`}
           icon={<Archive className="h-4 w-4 text-accent" />}
@@ -681,6 +730,23 @@ export function NamingView() {
                           )}
                         </p>
                         {name && <p className="mt-1 break-all font-mono text-[13px] font-semibold text-cyan-200">{name}</p>}
+                        {isPub && pub.length > 0 && r.markW && r.markH && (() => {
+                          const reach = reachOf(pub, r.markW, r.markH, tol);
+                          if (!reach.length) return null;
+                          return (
+                            <div className="mt-1.5 rounded-lg border border-ok/30 bg-ok/10 px-2.5 py-1.5 text-[13px] text-emerald-300">
+                              <p className="font-semibold">✔ Llega a {reach.reduce((a, x) => a + x.screens, 0)} pantalla(s) de {r.markW}×{r.markH}:</p>
+                              <ul className="mt-0.5 space-y-0.5">
+                                {reach.map((x) => (
+                                  <li key={x.format.code}>
+                                    • <strong>{x.format.code}</strong> {x.format.name}: {x.screens} · {x.cities.map(([c, n]) => `${c} ${n}`).join(', ')}
+                                    {x.sites.length <= 3 ? ` (${x.sites.join(', ')})` : ''}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          );
+                        })()}
                       </div>
                       <button type="button" className="self-start p-1 text-slate-500 hover:text-red-300" onClick={() => setRows((p) => p.filter((x) => x.id !== r.id))} title="Quitar">
                         <Trash2 className="h-3.5 w-3.5" />
@@ -692,7 +758,7 @@ export function NamingView() {
                           <input
                             className="input !py-1.5 uppercase"
                             list={`screens-${r.id}`}
-                            placeholder={candidates.length > 1 ? `¿${candidates.map((c) => c.name).join(' o ')}?` : 'Pantalla / ubicación (opcional)'}
+                            placeholder={isPub ? 'Pantalla o formato (opcional)' : candidates.length > 1 ? `¿${candidates.map((c) => c.name).join(' o ')}?` : 'Pantalla / ubicación (opcional)'}
                             value={r.screen}
                             onChange={(e) => {
                               const v = e.target.value;
