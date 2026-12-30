@@ -152,14 +152,17 @@ export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicida
   const [wdFolder, setWdFolder] = useState<string | null>(null);
   const [wdPct, setWdPct] = useState<number | null>(null);
   const wdOk = canSaveToFolder();
+  // Publicidad: una sola carpeta de WorkDrive para todos los anunciantes (adentro va AAMMDD_ANUNCIANTE_CAMPAÑA).
+  const wdKey = isPub ? 'PUBLICIDAD' : (client?.code ?? '');
+  const wdLabel = isPub ? 'publicidad' : (client?.code ?? '');
   useEffect(() => {
     let live = true;
     setWdFolder(null);
-    if (client && wdOk) void folderFor(client.code).then((h) => live && setWdFolder(h?.name ?? null));
+    if (client && wdOk) void folderFor(wdKey).then((h) => live && setWdFolder(h?.name ?? null));
     return () => {
       live = false;
     };
-  }, [client?.code, wdOk]);
+  }, [wdKey, wdOk]);
 
   // Re-sugerir pantallas cuando cambia el cliente.
   useEffect(() => {
@@ -395,14 +398,14 @@ export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicida
   /** Guarda las piezas en la carpeta de WorkDrive del cliente (TrueSync las sube). La primera vez pide la carpeta. */
   const sendToWorkDrive = async (change = false) => {
     if (!client) return;
-    if (change) await forgetFolder(client.code);
-    let h = change ? undefined : await folderFor(client.code);
+    if (change) await forgetFolder(wdKey);
+    let h = change ? undefined : await folderFor(wdKey);
     if (!h) {
-      toast(`Elige la carpeta de ${client.code} en Zoho WorkDrive (la de TrueSync en tu equipo). Se recuerda para la próxima.`, 'info');
-      h = await chooseFolder(client.code);
+      toast(`Elige la carpeta de ${wdLabel} en Zoho WorkDrive (la de TrueSync en tu equipo). Se recuerda para la próxima.`, 'info');
+      h = await chooseFolder(wdKey);
       if (!h) return;
       setWdFolder(h.name);
-      if (change || !ready.length) return toast(`Carpeta de WorkDrive de ${client.code}: ${h.name}.`, 'ok');
+      if (change || !ready.length) return toast(`Carpeta de WorkDrive de ${wdLabel}: ${h.name}.`, 'ok');
     }
     if (!ready.length) return;
     setWdPct(0);
@@ -602,7 +605,7 @@ export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicida
                     className="btn-primary !rounded-r-none !py-1.5 text-xs"
                     disabled={!ready.length || wdPct !== null || zipPct !== null || rows.some((r) => r.analyzing || r.fixing)}
                     onClick={() => void sendToWorkDrive()}
-                    title={wdFolder ? `Guarda las piezas listas en WorkDrive › ${wdFolder} › ${folderName}` : 'La primera vez eliges la carpeta del cliente en Zoho WorkDrive (TrueSync)'}
+                    title={wdFolder ? `Guarda las piezas listas en WorkDrive › ${wdFolder} › ${folderName}` : `La primera vez eliges la carpeta de ${wdLabel} en Zoho WorkDrive (TrueSync)`}
                   >
                     {wdPct !== null ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CloudUpload className="h-3.5 w-3.5" />} Enviar a WorkDrive
                   </button>
@@ -611,7 +614,7 @@ export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicida
                     className="btn-ghost !rounded-l-none !border-l-0 !px-2 !py-1.5 text-xs"
                     disabled={wdPct !== null}
                     onClick={() => void sendToWorkDrive(true)}
-                    title={wdFolder ? `Carpeta de ${client.code}: ${wdFolder}. Clic para cambiarla.` : `Elegir la carpeta de ${client.code} en WorkDrive`}
+                    title={wdFolder ? `Carpeta de ${wdLabel}: ${wdFolder}. Clic para cambiarla.` : `Elegir la carpeta de ${wdLabel} en WorkDrive`}
                     aria-label="Cambiar carpeta de WorkDrive"
                   >
                     <FolderCog className="h-3.5 w-3.5" />
@@ -625,7 +628,7 @@ export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicida
           {wdPct !== null && <ProgressBar value={wdPct / 100} label={`Guardando en WorkDrive… ${wdPct.toFixed(0)}%`} />}
           {wdOk && client && wdFolder && ready.length > 0 && wdPct === null && (
             <p className="mb-2 text-right text-[11px] text-slate-400">
-              WorkDrive de {client.code}: <span className="font-mono text-slate-300">{wdFolder} › {folderName}</span>
+              WorkDrive de {wdLabel}: <span className="font-mono text-slate-300">{wdFolder} › {folderName}</span>
             </p>
           )}
           {client && suspects.length > 0 && brandHidden && (
