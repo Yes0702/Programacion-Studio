@@ -152,7 +152,7 @@ export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicida
   const [wdFolder, setWdFolder] = useState<string | null>(null);
   const [wdPct, setWdPct] = useState<number | null>(null);
   const wdOk = canSaveToFolder();
-  // Publicidad: una sola carpeta de WorkDrive para todos los anunciantes (adentro va AAMMDD_ANUNCIANTE_CAMPAÑA).
+  // Publicidad: una sola carpeta de WorkDrive para todos; adentro, una carpeta por anunciante (respaldo) y en ella AAMMDD_ANUNCIANTE_CAMPAÑA.
   const wdKey = isPub ? 'PUBLICIDAD' : (client?.code ?? '');
   const wdLabel = isPub ? 'publicidad' : (client?.code ?? '');
   useEffect(() => {
@@ -411,9 +411,10 @@ export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicida
     setWdPct(0);
     try {
       const files = await collect();
-      const n = await saveToFolder(h, folderName, files, setWdPct);
+      const path = isPub ? [client.code, folderName] : [folderName];
+      const n = await saveToFolder(h, path, files, setWdPct);
       registerLearning();
-      toast(`${n} pieza(s) guardadas en WorkDrive › ${h.name} › ${folderName}. TrueSync las sube solo.${blocking ? ' Ojo: hay piezas con errores críticos.' : ''}`, blocking ? 'warn' : 'ok');
+      toast(`${n} pieza(s) guardadas en WorkDrive › ${h.name} › ${path.join(' › ')}. TrueSync las sube solo.${blocking ? ' Ojo: hay piezas con errores críticos.' : ''}`, blocking ? 'warn' : 'ok');
     } catch (err) {
       toast(`No se pudo guardar en WorkDrive: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
@@ -605,7 +606,7 @@ export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicida
                     className="btn-primary !rounded-r-none !py-1.5 text-xs"
                     disabled={!ready.length || wdPct !== null || zipPct !== null || rows.some((r) => r.analyzing || r.fixing)}
                     onClick={() => void sendToWorkDrive()}
-                    title={wdFolder ? `Guarda las piezas listas en WorkDrive › ${wdFolder} › ${folderName}` : `La primera vez eliges la carpeta de ${wdLabel} en Zoho WorkDrive (TrueSync)`}
+                    title={wdFolder ? `Guarda las piezas listas en WorkDrive › ${wdFolder} › ${isPub && client ? `${client.code} › ` : ''}${folderName}` : `La primera vez eliges la carpeta de ${wdLabel} en Zoho WorkDrive (TrueSync)`}
                   >
                     {wdPct !== null ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CloudUpload className="h-3.5 w-3.5" />} Enviar a WorkDrive
                   </button>
@@ -628,7 +629,7 @@ export function NamingView({ mode = 'cliente' }: { mode?: 'cliente' | 'publicida
           {wdPct !== null && <ProgressBar value={wdPct / 100} label={`Guardando en WorkDrive… ${wdPct.toFixed(0)}%`} />}
           {wdOk && client && wdFolder && ready.length > 0 && wdPct === null && (
             <p className="mb-2 text-right text-[11px] text-slate-400">
-              WorkDrive de {wdLabel}: <span className="font-mono text-slate-300">{wdFolder} › {folderName}</span>
+              WorkDrive de {wdLabel}: <span className="font-mono text-slate-300">{wdFolder} › {isPub ? `${client.code} › ` : ''}{folderName}</span>
             </p>
           )}
           {client && suspects.length > 0 && brandHidden && (

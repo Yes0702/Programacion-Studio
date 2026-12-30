@@ -131,12 +131,12 @@ const safe = (s: string) =>
     .trim() || "SIN NOMBRE";
 
 /**
- * Guarda los archivos en carpeta/<subcarpeta>. Si un archivo ya está (se reenvía una corrección), se reemplaza.
+ * Guarda los archivos en carpeta/<subcarpeta> (o carpeta/<sub>/<sub>…). Si un archivo ya está (se reenvía una corrección), se reemplaza.
  * Devuelve cuántos se guardaron.
  */
 export async function saveToFolder(
   h: DirHandle,
-  subfolder: string,
+  subfolder: string | string[],
   files: { name: string; blob: Blob }[],
   onProgress?: (pct: number) => void,
 ): Promise<number> {
@@ -144,7 +144,10 @@ export async function saveToFolder(
     throw new Error(
       "El navegador no dio permiso para guardar en la carpeta de WorkDrive.",
     );
-  const dir = await h.getDirectoryHandle(safe(subfolder), { create: true });
+  // Varias carpetas: p. ej. [ANUNCIANTE, AAMMDD_ANUNCIANTE_CAMPAÑA] (una carpeta por cliente, de respaldo).
+  let dir = h;
+  for (const part of Array.isArray(subfolder) ? subfolder : [subfolder])
+    dir = await dir.getDirectoryHandle(safe(part), { create: true });
   let done = 0;
   for (const f of files) {
     const fh = await dir.getFileHandle(safe(f.name), { create: true });
