@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { lazy, StrictMode, Suspense } from 'react';
 import { isRouteLink } from './core/techLink';
-import { loadCompanyData } from './core/companyData';
+import { hasCompanyData, loadCompanyData } from './core/companyData';
 import './index.css';
 
 // Enlace de ruta del técnico (#ruta=…): solo su pantalla para el celular, sin el resto de la app.
@@ -33,10 +33,15 @@ if (techLink)
 else
   void loadCompanyData()
     .then(() => import('./App'))
-    .then(({ default: App }) =>
+    .then(({ default: App }) => {
       root.render(
         <StrictMode>
           <App />
         </StrictMode>,
-      ),
-    );
+      );
+      // En la versión del equipo (localhost) los datos siempre deben estar: si no se leyeron, se avisa.
+      if (!hasCompanyData() && /^(localhost|127\.0\.0\.1)$/.test(location.hostname))
+        void import('./store').then(({ toast }) =>
+          setTimeout(() => toast('No se encontraron los datos de la empresa (clientes y pantallas). Revisa que la carpeta "app" tenga la carpeta "datos" y que servidor.ps1 sea el de la última versión.', 'error'), 800),
+        );
+    });
